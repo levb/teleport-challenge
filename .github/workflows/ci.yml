@@ -1,0 +1,68 @@
+# CI on GitHub's hosted Ubuntu runner (free tier). The runner is a VM with cgroup v2 and
+# passwordless sudo, so the cgroup, job, server, and end-to-end tests run as root, as on
+# the test machine.
+#
+# This file is in the repo's first commit, so every pull request of the stack runs it on
+# its own code. A step runs only once its code exists: Go from the output pull request on,
+# the end-to-end test from the CLI one.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Nothing to build yet
+        if: hashFiles('go.mod') == ''
+        run: echo "no go.mod in this pull request yet; only docs"
+
+      - uses: actions/setup-go@v5
+        if: hashFiles('go.mod') != ''
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        if: hashFiles('go.mod') != ''
+        run: |
+          out=$(gofmt -l . | grep -v '\.pb\.go$' || true)
+          if [ -n "$out" ]; then echo "not gofmt-ed:"; echo "$out"; exit 1; fi
+
+      - name: go vet
+        if: hashFiles('go.mod') != ''
+        run: go vet ./...
+
+      - name: staticcheck
+        if: hashFiles('go.mod') != ''
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+
+      - name: Kernel and cgroups
+        if: hashFiles('go.mod') != ''
+        run: |
+          uname -r
+          cat /sys/fs/cgroup/cgroup.controllers /sys/fs/cgroup/cgroup.subtree_control
+          nproc
+
+      - name: Tests as a user (root-only tests skip)
+        if: hashFiles('go.mod') != ''
+        run: go test -race -count=1 ./...
+
+      - name: Tests as root
+        if: hashFiles('go.mod') != ''
+        run: go test -exec sudo -race -count=1 -timeout 600s ./...
+
+      # sudo resets PATH, and the end-to-end test runs go build.
+      - name: End-to-end test as root
+        if: hashFiles('e2e/e2e_test.go') != ''
+        run: |
+          go vet -tags e2e ./e2e/
+          go test -exec "sudo env PATH=$PATH" -tags e2e -race -count=1 -timeout 300s ./e2e/
