@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package jobworker.v1;
+
+option go_package = "github.com/levb/job-worker/api/v1;jobworkerv1";
+
+import "google/protobuf/timestamp.proto";
+
+// JobWorker runs jobs on one host. The client certificate is the caller's identity:
+// anyone may start jobs, an admin may act on any job, a user only on its own.
+service JobWorker {
+  // Start runs a job and returns its ID.
+  rpc Start(StartRequest) returns (StartResponse);
+  // Stop terminates a job and its descendants, and returns once the job has ended.
+  rpc Stop(StopRequest) returns (StopResponse);
+  // Status returns the state of a job.
+  rpc Status(StatusRequest) returns (StatusResponse);
+  // StreamOutput streams a job's output from its first byte until it ends. The stream
+  // ends with OK after the last byte, or with DATA_LOSS after the last saved byte.
+  rpc StreamOutput(StreamOutputRequest) returns (stream OutputChunk);
+}
+
+message StartRequest {
+  // argv[0] is the absolute path of the binary; there is no shell and no PATH lookup.
+  repeated string argv = 1;
+}
+
+message StartResponse {
+  string job_id = 1;
+}
+
+message StopRequest {
+  string job_id = 1;
+}
+
+message StopResponse {}
+
+message StatusRequest {
+  string job_id = 1;
+}
+
+message StreamOutputRequest {
+  string job_id = 1;
+}
+
+message OutputChunk {
+  bytes data = 1;
+}
+
+enum JobState {
+  JOB_STATE_UNSPECIFIED = 0;
+  JOB_STATE_RUNNING = 1;
+  JOB_STATE_EXITED = 2;   // exited on its own
+  JOB_STATE_SIGNALED = 3; // killed by a signal the server did not send, such as an OOM kill
+  JOB_STATE_STOPPED = 4;  // ended by Stop or server shutdown within the grace period
+  JOB_STATE_KILLED = 5;   // killed by the server when the grace period ran out
+}
+
+message StatusResponse {
+  JobState state = 1;
+  // termination is unset while the job runs.
+  oneof termination {
+    int32 exit_code = 2; // -1 if the exit status is unknown
+    int32 signal = 3;
+  }
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp ended_at = 5; // unset while the job runs
+  string owner = 6;
+}
