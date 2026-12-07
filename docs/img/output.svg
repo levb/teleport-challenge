@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 458" width="760" height="458" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">
+<title>Output, left to right: the job writes into a pipe, one writer goroutine appends it to a file and commits, and each reader moves its own offset and sends to its client</title>
+<style>
+  :root { --fg: #1f2328; --muted: #656d76; --box: #f6f8fa; --edge: #d0d7de; --data: #0969da; --idle: #8c959f; --done: #1a7f37; --wake: #bf8700; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e6edf3; --muted: #8d96a0; --box: #161b22; --edge: #30363d; --data: #4493f8; --idle: #6e7681; --done: #3fb950; --wake: #d29922; }
+  }
+  text { fill: var(--fg); }
+  .muted { fill: var(--muted); }
+  .lbl { font-size: 12px; }
+  .box { fill: var(--box); stroke: var(--edge); stroke-width: 1.5; }
+  .lane { stroke: var(--edge); stroke-width: 1.5; }
+  .arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#a); }
+  .fill { fill: var(--data); opacity: 0.85; transform-box: fill-box; transform-origin: left; }
+  .fill.idle { fill: var(--idle); }
+  .fill.ended { fill: var(--done); transform: scaleX(0.6); }
+  .byte { fill: var(--data); }
+  .b1 { animation: flow 1.2s linear infinite; }
+  .b2 { animation: flow 1.2s linear infinite 0.4s; }
+  .b3 { animation: flow 1.2s linear infinite 0.8s; }
+  .pipefill { fill: var(--data); opacity: 0.6; transform-box: fill-box; transform-origin: left; animation: pipe 14s linear infinite; }
+  .append { opacity: 0; animation: append 14s linear infinite; }
+  .file { animation: file 14s linear infinite; }
+  .edge { animation: edge 14s linear infinite; }
+  .pill { opacity: 0; }
+  .pill rect { fill: var(--wake); }
+  .pill.quiet rect { fill: var(--idle); }
+  .pill text { fill: #ffffff; }
+  .pw { animation: wake 14s linear infinite; }
+  .m { fill: var(--fg); }
+  .r1 { animation: r1 14s linear infinite; }
+  .r2 { opacity: 0; animation: r2 14s linear infinite; }
+  .r3 { animation: r3 14s linear infinite; }
+  .g3 { animation: g3 14s linear infinite; }
+  .slot { fill: none; stroke: var(--muted); stroke-width: 1; }
+  .chunk { fill: var(--data); opacity: 0; }
+  .i1 { animation: i1 14s linear infinite; }
+  .i2 { animation: i2 14s linear infinite; }
+  .i3 { animation: g3 14s linear infinite; }
+  .fc { animation: fc 14s linear infinite; }
+  .pc { animation: pc 14s linear infinite; }
+  .c4 { opacity: 0; animation: c4 14s linear infinite; }
+  .eof { opacity: 0; animation: eof 14s linear infinite; }
+  .eof text { fill: var(--done); font-weight: 600; }
+
+  /* bytes from the job into the pipe, all the time */
+  @keyframes flow { 0% { transform: translateX(0); opacity: 0 } 15% { opacity: 1 } 85% { opacity: 1 } 100% { transform: translateX(22px); opacity: 0 } }
+  /* the pipe fills between commits; the writer empties it at 1.5, 4, 6.5, 9 s */
+  @keyframes pipe {
+    0% { transform: scaleX(0.05) } 10.5% { transform: scaleX(1) } 11% { transform: scaleX(0.05) }
+    28.4% { transform: scaleX(1) } 28.9% { transform: scaleX(0.05) } 46.2% { transform: scaleX(1) } 46.7% { transform: scaleX(0.05) }
+    64.1% { transform: scaleX(1) } 64.6% { transform: scaleX(0.05) } 97% { transform: scaleX(0.6) } 100% { transform: scaleX(0.05) }
+  }
+  @keyframes append {
+    0%, 10.2% { opacity: 0 } 10.5%, 11.5% { opacity: 1 } 12%, 28.1% { opacity: 0 } 28.4%, 29.4% { opacity: 1 } 29.9%, 45.9% { opacity: 0 }
+    46.2%, 47.2% { opacity: 1 } 47.7%, 63.8% { opacity: 0 } 64.1%, 65.1% { opacity: 1 } 65.6%, 100% { opacity: 0 }
+  }
+  /* committed size: 64, 128, 192, 256 KiB of the file */
+  @keyframes file {
+    0%, 10.7% { transform: scaleX(0.001) } 11%, 28.6% { transform: scaleX(0.25) } 28.9%, 46.4% { transform: scaleX(0.5) }
+    46.7%, 64.3% { transform: scaleX(0.75) } 64.6%, 97% { transform: scaleX(1) } 100% { transform: scaleX(0.001) }
+  }
+  @keyframes edge {
+    0%, 10.7% { transform: translateX(414px) } 11%, 28.6% { transform: translateX(464px) } 28.9%, 46.4% { transform: translateX(514px) }
+    46.7%, 64.3% { transform: translateX(564px) } 64.6%, 97% { transform: translateX(614px) } 100% { transform: translateX(414px) }
+  }
+  @keyframes wake {
+    0%, 10.7% { opacity: 0 } 11%, 14% { opacity: 1 } 15%, 28.6% { opacity: 0 } 28.9%, 32% { opacity: 1 } 33%, 46.4% { opacity: 0 }
+    46.7%, 49.7% { opacity: 1 } 50.7%, 64.3% { opacity: 0 } 64.6%, 67.6% { opacity: 1 } 68.6%, 100% { opacity: 0 }
+  }
+  /* client 1: live from the start, catches each commit, then waits */
+  @keyframes r1 {
+    0%, 11% { transform: translateX(414px) } 12.5%, 28.9% { transform: translateX(464px) } 30.4%, 46.7% { transform: translateX(514px) }
+    48.2%, 64.6% { transform: translateX(564px) } 66.1%, 97% { transform: translateX(614px) } 100% { transform: translateX(414px) }
+  }
+  /* client 2: connects at 5 s, reads from byte 0 up to size at once, then waits like client 1 */
+  @keyframes r2 {
+    0%, 35.5% { opacity: 0; transform: translateX(414px) } 36% { opacity: 1; transform: translateX(414px) }
+    39.5%, 46.7% { opacity: 1; transform: translateX(514px) } 48.2%, 64.6% { opacity: 1; transform: translateX(564px) }
+    66.1%, 96% { opacity: 1; transform: translateX(614px) } 97%, 100% { opacity: 0; transform: translateX(414px) }
+  }
+  /* client 3: a slow link; it stays behind size, so it never waits and sends all the time */
+  @keyframes r3 { 0%, 11% { transform: translateX(414px) } 85%, 97% { transform: translateX(614px) } 100% { transform: translateX(414px) } }
+  /* in flight: at most one chunk per reader, between its offset and its client */
+  @keyframes i1 {
+    0%, 11% { opacity: 0 } 11.5%, 13.5% { opacity: 0.9 } 14%, 28.9% { opacity: 0 } 29.4%, 31.4% { opacity: 0.9 } 31.9%, 46.7% { opacity: 0 }
+    47.2%, 49.2% { opacity: 0.9 } 49.7%, 64.6% { opacity: 0 } 65.1%, 67.1% { opacity: 0.9 } 67.6%, 100% { opacity: 0 }
+  }
+  @keyframes i2 {
+    0%, 36% { opacity: 0 } 36.5%, 40% { opacity: 0.9 } 40.5%, 46.7% { opacity: 0 }
+    47.2%, 49.2% { opacity: 0.9 } 49.7%, 64.6% { opacity: 0 } 65.1%, 67.1% { opacity: 0.9 } 67.6%, 100% { opacity: 0 }
+  }
+  @keyframes g3 { 0%, 11% { opacity: 0 } 11.5%, 84% { opacity: 1 } 85%, 100% { opacity: 0 } }
+  /* job C: nobody reads */
+  @keyframes fc {
+    0%, 10% { transform: scaleX(0.15) } 10.5%, 25% { transform: scaleX(0.35) } 25.5%, 40% { transform: scaleX(0.55) }
+    40.5%, 55% { transform: scaleX(0.75) } 55.5%, 97% { transform: scaleX(0.95) } 100% { transform: scaleX(0.15) }
+  }
+  @keyframes pc {
+    0%, 10% { opacity: 0 } 10.5%, 13.5% { opacity: 1 } 14.5%, 25% { opacity: 0 } 25.5%, 28.5% { opacity: 1 }
+    29.5%, 40% { opacity: 0 } 40.5%, 43.5% { opacity: 1 } 44.5%, 55% { opacity: 0 } 55.5%, 58.5% { opacity: 1 } 59.5%, 100% { opacity: 0 }
+  }
+  /* job D: ended; a client connects later and reads to EOF */
+  @keyframes c4 {
+    0%, 61.5% { opacity: 0; transform: translateX(414px) } 62% { opacity: 1; transform: translateX(414px) }
+    68%, 80% { opacity: 1; transform: translateX(534px) } 81%, 100% { opacity: 0; transform: translateX(534px) }
+  }
+  @keyframes eof { 0%, 68% { opacity: 0 } 69%, 80% { opacity: 1 } 81%, 100% { opacity: 0 } }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; }
+    .byte { opacity: 0; } .i3 { opacity: 0.9; } .pipefill { transform: scaleX(0.4); }
+    .file { transform: scaleX(1); } .edge, .r1, .r3 { transform: translateX(614px); }
+    .r2 { opacity: 1; transform: translateX(614px); } .fc { transform: scaleX(0.95); }
+    .c4 { opacity: 1; transform: translateX(534px); } .eof { opacity: 1; }
+  }
+</style>
+<defs>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8d96a0"/>
+  </marker>
+</defs>
+
+<text x="16" y="24" font-size="15" font-weight="700">worker logs &lt;id&gt;</text>
+<text x="142" y="24" class="muted">one job, three clients, each with its own offset</text>
+
+<!-- source: the job, its pipe, the writer -->
+<rect class="box" x="16" y="46" width="96" height="48" rx="8"/>
+<text x="64" y="66" text-anchor="middle">job</text>
+<text x="64" y="83" text-anchor="middle" class="muted lbl">stdout+stderr</text>
+<rect class="byte b1" x="114" y="67" width="6" height="6"/>
+<rect class="byte b2" x="114" y="67" width="6" height="6"/>
+<rect class="byte b3" x="114" y="67" width="6" height="6"/>
+<rect class="box" x="142" y="46" width="96" height="48" rx="8"/>
+<text x="190" y="64" text-anchor="middle">pipe</text>
+<rect x="152" y="74" width="76" height="10" rx="3" fill="none" stroke="#8d96a0"/>
+<rect class="pipefill" x="152" y="74" width="76" height="10" rx="3"/>
+<path class="arrow" d="M240,70 L260,70"/>
+<rect class="box" x="262" y="46" width="124" height="48" rx="8"/>
+<text x="324" y="64" text-anchor="middle">writer goroutine</text>
+<text x="324" y="82" text-anchor="middle" class="muted lbl">read 64 KiB, append</text>
+<path class="arrow append" d="M388,70 L410,70"/>
+
+<!-- the file, and the committed size -->
+<text x="414" y="40" class="muted lbl">file: unlinked, page cache</text>
+<rect class="box" x="414" y="58" width="200" height="26" rx="4"/>
+<rect class="fill file" x="414" y="58" width="200" height="26" rx="4"/>
+<g class="edge"><line x1="0" y1="52" x2="0" y2="90" stroke="#bf8700" stroke-width="2"/><text x="0" y="102" text-anchor="middle" class="lbl">size</text></g>
+<g class="pill pw"><rect x="622" y="58" width="128" height="26" rx="13"/><text x="686" y="75" text-anchor="middle" class="lbl">commit: close(changed)</text></g>
+
+<!-- consumers: each reader has only an offset, and sends to its client -->
+<text x="262" y="140">client 1</text><text x="262" y="155" class="muted lbl">gRPC, live</text>
+<line class="lane" x1="414" y1="140" x2="614" y2="140"/>
+<g class="r1"><circle class="m" cx="0" cy="140" r="6"/><text x="0" y="130" text-anchor="middle" class="lbl">off</text></g>
+<text x="641" y="122" text-anchor="middle" class="muted lbl">in flight</text>
+<rect class="slot" x="624" y="133" width="34" height="14" rx="2"/><rect class="chunk i1" x="624" y="133" width="34" height="14" rx="2"/>
+<rect class="box" x="666" y="126" width="78" height="28" rx="6"/><text x="705" y="145" text-anchor="middle" class="lbl">worker logs</text>
+
+<text x="262" y="182">client 2</text><text x="262" y="197" class="muted lbl">HTTP, joins late</text>
+<line class="lane" x1="414" y1="182" x2="614" y2="182"/>
+<g class="r2"><circle class="m" cx="0" cy="182" r="6"/><text x="0" y="172" text-anchor="middle" class="lbl">off</text></g>
+<rect class="slot" x="624" y="175" width="34" height="14" rx="2"/><rect class="chunk i2" x="624" y="175" width="34" height="14" rx="2"/>
+<rect class="box" x="666" y="168" width="78" height="28" rx="6"/><text x="705" y="187" text-anchor="middle" class="lbl">logs --http</text>
+
+<text x="262" y="224">client 3</text><text x="262" y="239" class="muted lbl">slow link, behind</text>
+<line class="lane" x1="414" y1="224" x2="614" y2="224"/>
+<g class="r3"><circle class="m" cx="0" cy="224" r="6"/><text x="0" y="214" text-anchor="middle" class="lbl">off</text></g>
+<rect class="slot" x="624" y="217" width="34" height="14" rx="2"/><rect class="chunk i3" x="624" y="217" width="34" height="14" rx="2"/>
+<text x="641" y="250" text-anchor="middle" class="muted lbl">blocked in Send</text>
+<rect class="box" x="666" y="210" width="78" height="28" rx="6"/><text x="705" y="229" text-anchor="middle" class="lbl">worker logs</text>
+
+<text x="16" y="272" class="lbl">1. The job writes into a pipe. One writer goroutine reads up to 64 KiB at a time and appends it to the file.</text>
+<text x="16" y="290" class="lbl">2. Then, under the lock, it raises size and closes the changed channel: every waiting reader wakes at once.</text>
+<text x="16" y="308" class="lbl">3. A reader reads from its offset to size with ReadAt, sends it (gRPC: 32764-byte messages; HTTP: 256 KiB),</text>
+<text x="30" y="326" class="lbl">and moves its offset. At size it takes the current changed channel and waits. Nobody polls.</text>
+
+<text x="16" y="344" class="lbl">4. A slow client blocks only its own Send: one chunk in flight, no queue. The writer and other readers never wait.</text>
+
+<line x1="16" y1="362" x2="744" y2="362" stroke="#8d96a0" stroke-width="1" stroke-dasharray="3 3"/>
+
+<!-- job C: nobody reads -->
+<text x="16" y="390" font-weight="700">job C</text>
+<text x="66" y="390" class="muted lbl">running, no reader</text>
+<rect class="box" x="414" y="378" width="200" height="20" rx="4"/>
+<rect class="fill idle fc" x="414" y="378" width="200" height="20" rx="4"/>
+<g class="pill quiet pc"><rect x="622" y="377" width="128" height="22" rx="11"/><text x="686" y="392" text-anchor="middle" class="lbl">commit: 16 ns, no one</text></g>
+
+<!-- job D: ended, read later -->
+<text x="16" y="426" font-weight="700">job D</text>
+<text x="66" y="426" class="muted lbl">ended (exit 0)</text>
+<rect class="box" x="414" y="414" width="200" height="20" rx="4"/>
+<rect class="fill ended" x="414" y="414" width="200" height="20" rx="4"/>
+<g class="c4"><circle class="m" cx="0" cy="424" r="6"/><text x="0" y="448" text-anchor="middle" class="lbl">client 4</text></g>
+<g class="eof"><text x="686" y="429" text-anchor="middle">EOF</text></g>
+</svg>
