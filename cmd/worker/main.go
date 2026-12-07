@@ -135,7 +135,11 @@ func run(ctx context.Context, grpcAddr, httpAddr, certDir string, args []string,
 	if useHTTP {
 		return exitCode(ctx, httpLogs(ctx, cfg, httpAddr, cmdArgs[0], stdout), stderr)
 	}
-	conn, err := grpc.NewClient(grpcAddr, grpc.WithTransportCredentials(credentials.NewTLS(cfg)))
+	// passthrough: Go's dialer resolves the name and tries each address until one connects,
+	// as net/http does. gRPC's default resolver can report the first address's error, such
+	// as "connection refused" from ::1 when the server listens on 127.0.0.1 only, in place
+	// of the TLS error from the address that answered.
+	conn, err := grpc.NewClient("passthrough:///"+grpcAddr, grpc.WithTransportCredentials(credentials.NewTLS(cfg)))
 	if err != nil {
 		return exitCode(ctx, err, stderr)
 	}
